@@ -1,0 +1,9 @@
+# macOS
+.DS_Store
+
+# Build artifacts
+MacTemp.app/
+AppIcon.iconset/
+.gen_icon
+.build/
+*.o
