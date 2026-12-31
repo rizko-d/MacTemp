@@ -4,17 +4,21 @@ import AppKit
 enum PopoverTab: String, CaseIterable {
     case overview = "Overview"
     case details = "Details"
+    case clean = "Clean"
     case settings = "Settings"
 }
 
 struct MenuBarPopoverView: View {
     @ObservedObject var monitor: TempMonitor
+    @ObservedObject var cleaner: DiskCleaner
     @State private var selectedTab: PopoverTab
     @State private var copiedIP = false
     @State private var confirmKillPID: Int32? = nil
+    @State private var confirmClean = false
 
-    init(monitor: TempMonitor, initialTab: PopoverTab = .overview) {
+    init(monitor: TempMonitor, cleaner: DiskCleaner, initialTab: PopoverTab = .overview) {
         self.monitor = monitor
+        self.cleaner = cleaner
         self._selectedTab = State(initialValue: initialTab)
     }
 
@@ -29,6 +33,8 @@ struct MenuBarPopoverView: View {
                     overviewTab
                 case .details:
                     detailsTab
+                case .clean:
+                    cleanTab
                 case .settings:
                     settingsTab
                 }
@@ -600,7 +606,247 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    // MARK: - Tab 3: Settings
+    // MARK: - Tab 3: Clean (Disk & Mole-Style Cleaner)
+
+    private var cleanTab: some View {
+        let disk = monitor.snapshot.disk
+
+        return VStack(spacing: 10) {
+            // Storage Summary Card
+            settingsCard {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("FREE DISK SPACE")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(ByteFormatter.gigabytes(disk.freeBytes))
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(disk.usedPercent > 85 ? .orange : .cyan)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if cleaner.hasScanned {
+                            Text("CLEANABLE")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text(DiskCleaner.formatSize(cleaner.totalCleanableBytes))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(cleaner.totalCleanableBytes > 0 ? .green : .secondary)
+                        } else {
+                            Text("TOTAL")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text(ByteFormatter.gigabytes(disk.totalBytes))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+
+                barTrack(fraction: disk.usedPercent / 100.0, tint: disk.usedPercent > 85 ? .orange : .indigo)
+
+                HStack {
+                    Text("\(ByteFormatter.gigabytes(disk.usedBytes)) used of \(ByteFormatter.gigabytes(disk.totalBytes))")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        cleaner.scan()
+                    } label: {
+                        HStack(spacing: 4) {
+                            if cleaner.isScanning {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 10))
+                            }
+                            Text(cleaner.isScanning ? "Scanning…" : (cleaner.hasScanned ? "Re-scan" : "Scan Disk"))
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(cleaner.isScanning || cleaner.isCleaning)
+                }
+            }
+
+            // Categories Scroll List
+            ScrollView {
+                VStack(spacing: 10) {
+                    // Standard Clean (No Password)
+                    settingsCard {
+                        HStack {
+                            Text("QUICK CLEAN")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("No password")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        ForEach(cleaner.standardItems) { item in
+                            cleanItemRow(item)
+                        }
+                    }
+
+                    // Deep Clean (Admin / sudo)
+                    settingsCard {
+                        HStack {
+                            Text("DEEP CLEAN")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            HStack(spacing: 3) {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 8.5))
+                                Text("Admin")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.14))
+                            .clipShape(Capsule())
+                        }
+
+                        ForEach(cleaner.adminItems) { item in
+                            cleanItemRow(item)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 270)
+
+            // Action / Confirmation Bar
+            VStack(spacing: 6) {
+                if let msg = cleaner.lastResultMessage {
+                    HStack(spacing: 5) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.green)
+                        Text(msg)
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.green.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+
+                if confirmClean {
+                    HStack(spacing: 8) {
+                        Text(cleaner.selectionRequiresAdmin ? "Clean + Admin prompt?" : "Clean selected items?")
+                            .font(.system(size: 11, weight: .medium))
+                        Spacer()
+                        Button("Cancel") {
+                            confirmClean = false
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Button("Confirm") {
+                            confirmClean = false
+                            cleaner.cleanSelected {
+                                monitor.refresh()
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(cleaner.selectionRequiresAdmin ? .orange : .accentColor)
+                        .controlSize(.small)
+                    }
+                } else {
+                    Button {
+                        confirmClean = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            if cleaner.isCleaning {
+                                ProgressView()
+                                    .controlSize(.mini)
+                            } else {
+                                Image(systemName: cleaner.selectionRequiresAdmin ? "lock.open.fill" : "sparkles")
+                                    .font(.system(size: 11))
+                            }
+                            if cleaner.isCleaning {
+                                Text("Cleaning…")
+                            } else if cleaner.selectedBytes > 0 {
+                                Text("Clean Selected (\(DiskCleaner.formatSize(cleaner.selectedBytes)))")
+                            } else {
+                                Text("Clean Selected")
+                            }
+                        }
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(cleaner.selectionRequiresAdmin ? .orange : .accentColor)
+                    .controlSize(.regular)
+                    .disabled(!cleaner.hasAnySelection || cleaner.isScanning || cleaner.isCleaning)
+                }
+            }
+        }
+        .onAppear {
+            if !cleaner.hasScanned && !cleaner.isScanning {
+                cleaner.scan()
+            }
+        }
+    }
+
+    private func cleanItemRow(_ item: CleanItem) -> some View {
+        Button {
+            cleaner.toggleSelection(item.id)
+            confirmClean = false
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(item.isSelected ? (item.requiresAdmin ? Color.orange : Color.accentColor) : .secondary)
+
+                Image(systemName: item.icon)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.name)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(item.subtitle)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if item.isActionOnly {
+                    Text("Action")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                } else if cleaner.isScanning && !cleaner.hasScanned {
+                    Text("…")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(DiskCleaner.formatSize(item.sizeBytes))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(item.sizeBytes > 104_857_600 ? .orange : .secondary)
+                }
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Tab 4: Settings
 
     private var settingsTab: some View {
         VStack(spacing: 10) {

@@ -19,9 +19,9 @@
 
 ## Screenshots
 
-| Overview | Details | Settings |
-| :---: | :---: | :---: |
-| <img src="assets/screenshot-overview.png" alt="Overview Tab" width="270" /> | <img src="assets/screenshot-details.png" alt="Details Tab" width="270" /> | <img src="assets/screenshot-settings.png" alt="Settings Tab" width="270" /> |
+| Overview | Details | Clean | Settings |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/screenshot-overview.png" alt="Overview Tab" width="210" /> | <img src="assets/screenshot-details.png" alt="Details Tab" width="210" /> | <img src="assets/screenshot-clean.png" alt="Clean Tab" width="210" /> | <img src="assets/screenshot-settings.png" alt="Settings Tab" width="210" /> |
 
 ---
 
@@ -40,6 +40,12 @@
 * **Memory & Pressure** — Used vs. total RAM, Swap usage, and macOS Memory Pressure (`Normal` / `Warning` / `Critical`)
 * **Disk & Network** — Free SSD space, live download/upload speeds (`↓` / `↑`), Wi-Fi signal quality, and 1-click **Copy Local IP**
 * **Battery & Power Draw** — Charge %, charging status, real-time **Watts**, battery health %, cycle count, and estimated time remaining
+
+### Disk Cleaner (Quick Clean + Admin Deep Clean)
+* **Free Disk & Cleanable Overview** — Shows live free disk space, used capacity, and total scannable junk/cache size
+* **Quick Clean (No Password)** — Selectively scan and clean User App Caches (`~/Library/Caches`), App Logs (`~/Library/Logs`), Trash (`~/.Trash`), Developer Caches (Homebrew, npm, pnpm, yarn, pip, Xcode DerivedData, SwiftPM, CocoaPods), and Old Installers (`.dmg` / `.pkg` in `~/Downloads`)
+* **Deep Clean (Admin)** — Optional macOS native Administrator password prompt for strictly whitelisted system maintenance: System Caches (`/Library/Caches`), System & Crash Logs (`/Library/Logs`, `DiagnosticMessages`), System Temp Files (`/private/var/tmp`), and **Flush DNS Cache**
+* **Safe & Confirmed** — Inline confirmation before deleting, skips protected/in-use files gracefully, and reports exact freed space
 
 ### Controls & Quality of Life
 * **Top 5 CPU Processes** — Spot what is heating up your Mac, with inline **Quit / Force Quit** confirmation and a shortcut to **Activity Monitor**
@@ -81,13 +87,15 @@ MacTemp/
 │   ├── Models.swift              # Data models & formatters
 │   ├── SensorReader.swift        # IOKit HID, IOAccelerator, Mach, SMC, CoreWLAN readers
 │   ├── TempMonitor.swift         # Observable state, alerts, CSV logger, Launch at Login
-│   └── MenuBarPopoverView.swift  # Native 3-tab popover UI & sparkline chart
+│   ├── DiskCleaner.swift         # Safe Quick Clean & Admin Deep Clean engine
+│   └── MenuBarPopoverView.swift  # Native 4-tab popover UI & sparkline chart
 ├── Scripts/
 │   └── generate_icon.swift       # Procedural AppIcon.icns generator
 ├── assets/
 │   ├── icon.png
 │   ├── screenshot-overview.png
 │   ├── screenshot-details.png
+│   ├── screenshot-clean.png
 │   └── screenshot-settings.png
 ├── build.sh                      # Build, bundle, sign, and install script
 ├── LICENSE                       # MIT License
