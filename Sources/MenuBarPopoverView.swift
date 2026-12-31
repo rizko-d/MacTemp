@@ -8,10 +8,16 @@ enum PopoverTab: String, CaseIterable {
     case settings = "Settings"
 }
 
+enum CleanScope: String, CaseIterable {
+    case quick = "Quick Clean"
+    case admin = "Deep Clean (Admin)"
+}
+
 struct MenuBarPopoverView: View {
     @ObservedObject var monitor: TempMonitor
     @ObservedObject var cleaner: DiskCleaner
     @State private var selectedTab: PopoverTab
+    @State private var cleanScope: CleanScope = .quick
     @State private var copiedIP = false
     @State private var confirmKillPID: Int32? = nil
     @State private var confirmClean = false
@@ -598,7 +604,7 @@ struct MenuBarPopoverView: View {
                         }
                     }
                 }
-                .frame(maxHeight: 200)
+                .frame(height: 190)
             }
             .padding(10)
             .background(.quaternary.opacity(0.45))
@@ -673,53 +679,57 @@ struct MenuBarPopoverView: View {
                 }
             }
 
-            // Categories Scroll List
-            ScrollView {
-                VStack(spacing: 10) {
-                    // Standard Clean (No Password)
-                    settingsCard {
-                        HStack {
-                            Text("QUICK CLEAN")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("No password")
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.secondary)
+            // Scope Switcher: Quick Clean vs Deep Clean (Admin)
+            HStack(spacing: 4) {
+                ForEach(CleanScope.allCases, id: \.self) { scope in
+                    let isSelected = (cleanScope == scope)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            cleanScope = scope
                         }
-
-                        ForEach(cleaner.standardItems) { item in
-                            cleanItemRow(item)
-                        }
-                    }
-
-                    // Deep Clean (Admin / sudo)
-                    settingsCard {
-                        HStack {
-                            Text("DEEP CLEAN")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            HStack(spacing: 3) {
+                    } label: {
+                        HStack(spacing: 4) {
+                            if scope == .admin {
                                 Image(systemName: "lock.fill")
-                                    .font(.system(size: 8.5))
-                                Text("Admin")
-                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .font(.system(size: 9))
                             }
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.14))
-                            .clipShape(Capsule())
+                            Text(scope.rawValue)
+                                .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
                         }
+                        .foregroundStyle(isSelected ? .white : (scope == .admin ? .orange : .secondary))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(isSelected ? (scope == .admin ? Color.orange : Color.accentColor) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.quaternary.opacity(0.6))
+            )
 
-                        ForEach(cleaner.adminItems) { item in
-                            cleanItemRow(item)
-                        }
+            // Active Scope Items Card (no cramped scroll needed!)
+            settingsCard {
+                let currentItems = (cleanScope == .quick) ? cleaner.standardItems : cleaner.adminItems
+                HStack {
+                    Text(cleanScope == .quick ? "NO PASSWORD REQUIRED" : "REQUIRES MACOS ADMIN PASSWORD")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(cleanScope == .quick ? Color.secondary : Color.orange)
+                    Spacer()
+                }
+
+                VStack(spacing: 6) {
+                    ForEach(currentItems) { item in
+                        cleanItemRow(item)
                     }
                 }
             }
-            .frame(maxHeight: 270)
 
             // Action / Confirmation Bar
             VStack(spacing: 6) {
